@@ -58,6 +58,36 @@ test('Ollama decider requires reply text for AUTO_HANDLE', async () => {
   assert.equal(result.replyText, 'Got it');
 });
 
+test('semantic urgency score escalates a cautious model decision', async () => {
+  const decider = new OllamaDecider({
+    model: 'test-model',
+    fetchImpl: async () => new Response(JSON.stringify({
+      message: { content: '{"action":"DEFER","reason":"medical help may be needed","urgency":92,"importance":90,"confidence":88}' }
+    }), { status: 200 })
+  });
+  const result = await decider.decide({
+    event: { channel: 'whatsapp', kind: 'message', deviceId: 'd1', allowedActions: ['INTERRUPT', 'DEFER'] },
+    context: { preview: 'I fell and cannot get up', policy_context: { attention_mode: 'SLEEPING' } }
+  });
+  assert.equal(result.action, 'INTERRUPT');
+  assert.match(result.auditNote, /u=92,i=90,c=88/);
+});
+
+test('non-urgent personal message uses the exact configured reply', async () => {
+  const decider = new OllamaDecider({
+    model: 'test-model',
+    fetchImpl: async () => new Response(JSON.stringify({
+      message: { content: '{"action":"DEFER","reason":"friendly non-urgent update","urgency":8,"importance":25,"confidence":91}' }
+    }), { status: 200 })
+  });
+  const result = await decider.decide({
+    event: { channel: 'whatsapp', kind: 'message', deviceId: 'd1', allowedActions: ['INTERRUPT', 'DEFER', 'AUTO_HANDLE'] },
+    context: { preview: 'Want to catch up later?', policy_context: { auto_reply_allowed: true, auto_reply_text: 'My exact reply' } }
+  });
+  assert.equal(result.action, 'AUTO_HANDLE');
+  assert.equal(result.replyText, 'My exact reply');
+});
+
 test('polling decider records a bounded local decision', async () => {
   const p = new PendingEvents();
   const rec = p.create({ channel: 'notification', kind: 'message', deviceId: 'd1', context: { preview: 'FYI' } });

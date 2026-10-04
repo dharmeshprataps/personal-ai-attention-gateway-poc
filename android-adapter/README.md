@@ -1,6 +1,19 @@
-# Android adapter — POC v0.9
+# Android adapter — POC v1.0
 
 This build is deliberately optimized for one-device dogfooding.
+
+## Attention profiles
+
+The app supports **Available**, **Busy**, **Meeting**, **Sleeping**, and **Driving** modes. Each mode has its own editable automatic reply. Quiet hours automatically select Sleeping behavior, and optional read-only calendar access selects Meeting behavior while a busy event is active.
+
+People, group chats, and each supported app can be assigned one of four rules:
+
+- **Ask / let AI judge** — use semantic urgency, importance, and confidence scoring.
+- **Always interrupt** — surface immediately without waiting for AI.
+- **Silently defer** — keep it in the source app without alerting or replying.
+- **Mute / drop** — suppress it completely from the attention workflow.
+
+Three messages from the same direct sender inside five minutes escalate as a repeated-contact interruption when no explicit defer/mute rule overrides it. Group chats default to silent defer and do not receive an automatic reply under the default safety settings.
 
 ## Gate mode
 
@@ -20,6 +33,8 @@ The automatic response is:
 
 Use **Add person from contacts** in the app to build the priority list. Matching uses the contact display name and the notification sender name. Names are compared case-insensitively after ignoring punctuation and extra spaces. The list stays in private app storage on the phone.
 
+AI-approved notifications reuse the source app's inline Reply action when available. For saved contacts they also offer Call, and every sender alert offers Always allow and Mute policy shortcuts. Android may collapse extra actions depending on the phone's notification UI.
+
 Direct reply is capability-gated per notification. The adapter never advertises `AUTO_HANDLE` when the source notification has no free-form `RemoteInput`, and the gateway rejects an empty reply. Reply text remains transient in gateway memory and is not written to the subscription store.
 
 The adapter ignores Android group-summary notifications, deduplicates identical notification content for 30 seconds, and polls each accepted event for a decision every five seconds. These limits prevent repeated WhatsApp notification updates from creating request storms.
@@ -29,6 +44,10 @@ The adapter ignores Android group-summary notifications, deduplicates identical 
 The app screen shows the most recent 200 accepted events, newest first. Each entry includes capture time, source package, sender, a short preview, optional gateway event ID, chosen action, and execution status. Locally routed priority, urgent, auto-replied, and cooldown events are labeled in the detail line. Use **Refresh log** while the app is open, or reopen the app to refresh automatically. **Clear log** removes the history from the phone after confirmation.
 
 This history is stored only in the app's private on-device preferences. Android backups are disabled for the app. API tokens and generated reply text are not included in the log.
+
+Use **Correct** on a recent event to record what should have happened. After two matching corrections for the same sender, INTERRUPT, DEFER, or DROP becomes a learned local preference. Automatic replying is deliberately not learned from corrections because replies have external side effects.
+
+At the configured time, the app posts a daily on-device summary of interrupted, deferred, dropped, and auto-replied messages from the previous 24 hours. The schedule is restored after reboot.
 
 For a clean POC, manually set tracked source apps to **Silent** in Android before enabling Gate mode. Otherwise the source app may buzz before the listener cancels its notification.
 

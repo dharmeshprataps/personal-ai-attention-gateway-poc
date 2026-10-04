@@ -12,6 +12,20 @@ const port = Number(process.env.PORT || 8787);
 const apiToken = process.env.API_TOKEN?.trim();
 const mcpPathSecret = process.env.MCP_PATH_SECRET?.trim();
 
+function boundedPolicyContext(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return {
+    attention_mode: String(value.attention_mode || 'BUSY').slice(0, 30),
+    sender_rule: String(value.sender_rule || 'ASK_URGENCY').slice(0, 40),
+    app_rule: String(value.app_rule || 'ASK_URGENCY').slice(0, 40),
+    is_group: value.is_group === true,
+    repeat_count_5m: Math.max(0, Math.min(99, Number(value.repeat_count_5m) || 0)),
+    auto_reply_allowed: value.auto_reply_allowed === true,
+    auto_reply_text: String(value.auto_reply_text || '').slice(0, 500),
+    instruction: 'Score semantic urgency, importance, and confidence. Interrupt urgent or high-impact items. Otherwise use AUTO_HANDLE only when auto_reply_allowed is true, using auto_reply_text exactly; otherwise DEFER.'
+  };
+}
+
 function apiPrincipal(req) {
   const auth = req.headers.authorization || '';
   if (!apiToken) return 'user:poc';
@@ -38,6 +52,7 @@ function transientPayload(rec, input) {
     ...(input.source_app ? { source_app: String(input.source_app).slice(0, 200) } : {}),
     ...(input.thread_id ? { thread_id: String(input.thread_id).slice(0, 300) } : {}),
     ...(input.requested_action ? { requested_action: input.requested_action } : {}),
+    ...(input.policy_context ? { policy_context: input.policy_context } : {}),
     allowed_actions: rec.allowedActions,
     deadline_at: rec.expiresAt
   };
@@ -56,7 +71,8 @@ async function ingest(owner, input) {
       ...(input.preview ? { preview: String(input.preview).slice(0, 2000) } : {}),
       ...(input.source_app ? { source_app: String(input.source_app).slice(0, 200) } : {}),
       ...(input.thread_id ? { thread_id: String(input.thread_id).slice(0, 300) } : {}),
-      ...(input.supports_reply ? { supports_reply: true } : {})
+      ...(input.supports_reply ? { supports_reply: true } : {}),
+      ...(input.policy_context ? { policy_context: input.policy_context } : {})
     }
   });
   const payload = transientPayload(rec, input);
@@ -79,7 +95,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         service: 'personal-ai-attention-gateway',
-        version: '0.6.0-poc',
+        version: '1.0.0-poc',
         mcpPathConfigured: Boolean(mcpPathSecret)
       });
     }
@@ -129,6 +145,8 @@ const server = http.createServer(async (req, res) => {
       if (!input.notificationKey || !input.packageName) {
         return sendJson(res, 400, { error: 'notificationKey and packageName are required' });
       }
+      const policyContext = boundedPolicyContext(input.policyContext);
+      const autoReplyAllowed = input.supportsReply === true && policyContext?.auto_reply_allowed === true;
       const out = await ingest(owner, {
         channel: input.channel || 'notification',
         kind: input.kind || 'notification',
@@ -139,10 +157,11 @@ const server = http.createServer(async (req, res) => {
         preview: input.text ? String(input.text).slice(0, 2000) : undefined,
         thread_id: input.conversationId,
         requested_action: 'surface_attention',
-        allowed_actions: input.supportsReply === true
+        allowed_actions: autoReplyAllowed
           ? ['INTERRUPT', 'DEFER', 'AUTO_HANDLE', 'DROP']
           : ['INTERRUPT', 'DEFER', 'DROP'],
-        supports_reply: input.supportsReply === true,
+        supports_reply: autoReplyAllowed,
+        policy_context: policyContext,
         ttl_ms: Number(process.env.NOTIFICATION_EVENT_TTL_MS || 300_000)
       });
       return sendJson(res, 202, { eventId: out.rec.eventId, delivery: out.delivery, expiresAt: out.rec.expiresAt });

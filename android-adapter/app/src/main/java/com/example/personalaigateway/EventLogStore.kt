@@ -44,6 +44,38 @@ object EventLogStore {
     }
 
     @Synchronized
+    fun correct(context: Context, id: String, action: String) {
+        update(context, id) {
+            it.put("correctedAction", action)
+                .put("feedbackAt", System.currentTimeMillis())
+        }
+    }
+
+    @Synchronized
+    fun learnedAction(context: Context, sender: String?): String? {
+        if (sender.isNullOrBlank()) return null
+        val normalized = sender.trim().lowercase()
+        val counts = mutableMapOf<String, Int>()
+        recent(context).filter { it.optString("sender").trim().lowercase() == normalized }.forEach {
+            val correction = it.optString("correctedAction")
+            if (correction.isNotBlank()) counts[correction] = (counts[correction] ?: 0) + 1
+        }
+        val best = counts.maxByOrNull { it.value }
+        return best?.takeIf { it.value >= 2 }?.key
+    }
+
+    @Synchronized
+    fun summarySince(context: Context, since: Long): SummaryCounts {
+        val events = recent(context).filter { it.optLong("capturedAt") >= since }
+        return SummaryCounts(
+            deferred = events.count { it.optString("action") == "DEFER" },
+            dropped = events.count { it.optString("action") == "DROP" },
+            replied = events.count { it.optString("action") == "AUTO_HANDLE" },
+            interrupted = events.count { it.optString("action") == "INTERRUPT" }
+        )
+    }
+
+    @Synchronized
     fun recent(context: Context): List<JSONObject> {
         val events = load(context)
         return (0 until events.length()).map { events.getJSONObject(it) }
@@ -74,4 +106,8 @@ object EventLogStore {
     private fun save(context: Context, events: JSONArray) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_EVENTS, events.toString()).apply()
     }
+}
+
+data class SummaryCounts(val deferred: Int, val dropped: Int, val replied: Int, val interrupted: Int) {
+    val total: Int get() = deferred + dropped + replied + interrupted
 }

@@ -54,7 +54,8 @@ object GatewayClient {
         text: String?,
         conversationId: String?,
         supportsReply: Boolean,
-        kind: String = "notification"
+        kind: String = "notification",
+        policyContext: JSONObject? = null
     ): JSONObject {
         val body = JSONObject()
             .put("notificationKey", notificationKey)
@@ -66,6 +67,7 @@ object GatewayClient {
         if (!senderName.isNullOrBlank()) body.put("senderName", senderName)
         if (!text.isNullOrBlank()) body.put("text", text)
         if (!conversationId.isNullOrBlank()) body.put("conversationId", conversationId)
+        if (policyContext != null) body.put("policyContext", policyContext)
         return post(context, "/v1/adapters/android/notification", body)
     }
 
