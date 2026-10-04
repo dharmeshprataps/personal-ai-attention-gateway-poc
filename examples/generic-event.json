@@ -1,0 +1,10 @@
+{
+  "channel": "slack",
+  "kind": "mention",
+  "device_id": "desktop-primary",
+  "actor": { "display_name": "Alice" },
+  "preview": "Can you look at the production alert?",
+  "requested_action": "surface_attention",
+  "allowed_actions": ["INTERRUPT", "DEFER", "DROP"],
+  "ttl_ms": 120000
+}

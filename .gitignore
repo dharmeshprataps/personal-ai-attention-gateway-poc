@@ -1,0 +1,23 @@
+# Secrets and runtime state
+.env
+.env.*.local
+data/
+*.log
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Android / Gradle
+**/.gradle/
+**/.kotlin/
+**/build/
+**/local.properties
+**/.idea/
+*.apk
+*.aab
+
+# macOS / editors
+.DS_Store
+*.swp
+*.swo

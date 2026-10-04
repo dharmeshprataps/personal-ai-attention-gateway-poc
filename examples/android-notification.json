@@ -1,0 +1,10 @@
+{
+  "notificationKey": "0|com.whatsapp|42|null|10001",
+  "packageName": "com.whatsapp",
+  "deviceId": "android-primary",
+  "channel": "whatsapp",
+  "kind": "message",
+  "senderName": "Alice",
+  "text": "Can you call me when free?",
+  "conversationId": "alice-thread"
+}

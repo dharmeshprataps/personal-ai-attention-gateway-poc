@@ -1,0 +1,4 @@
+<resources>
+  <string name="app_name">Personal AI Attention</string>
+  <string name="notification_listener_service">Personal AI Attention Adapter</string>
+</resources>
