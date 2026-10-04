@@ -1,12 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { PendingEvents } from '../src/pending.mjs';
 import { matchesSubscription, SubscriptionStore } from '../src/subscriptions.mjs';
 import { signStandardWebhook } from '../src/utils.mjs';
 import { notificationAction } from '../src/adapters.mjs';
 import { eventDefinition, toolDefinitions } from '../src/mcp.mjs';
 import { OllamaDecider, PollingDecider } from '../src/ollama-decider.mjs';
+import { NotificationTextLog } from '../src/notification-log.mjs';
+
+test('notification text log appends capture and outcome records', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'attention-log-'));
+  const path = join(directory, 'notifications.txt');
+  try {
+    const log = new NotificationTextLog({ path });
+    const captureId = await log.capture({
+      packageName: 'com.whatsapp', senderName: 'Test Person', text: 'Private test text',
+      supportsReply: true, policyContext: { attention_mode: 'BUSY', auto_reply_allowed: false }
+    });
+    await log.outcome(captureId, { action: 'DEFER', status: 'EXECUTED', detail: 'test' });
+    const lines = (await readFile(path, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].record_type, 'CAPTURED');
+    assert.equal(lines[0].text, 'Private test text');
+    assert.equal(lines[0].policy_context.auto_reply_allowed, false);
+    assert.equal(lines[1].record_type, 'OUTCOME');
+    assert.equal(lines[1].capture_id, captureId);
+    assert.equal(lines[1].action, 'DEFER');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('pending store deliberately does not retain notification content', () => {
   const p = new PendingEvents();

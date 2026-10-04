@@ -6,8 +6,8 @@ android {
         applicationId = "com.example.personalaigateway"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.0-poc"
+        versionCode = 9
+        versionName = "1.1.0-poc"
         buildConfigField("String", "DEVICE_ID", "\"android-primary\"")
         // "*" observes all non-system, non-ongoing app notifications. For safer dogfooding,
         // replace this with a comma-separated package allowlist.

@@ -55,7 +55,8 @@ object GatewayClient {
         conversationId: String?,
         supportsReply: Boolean,
         kind: String = "notification",
-        policyContext: JSONObject? = null
+        policyContext: JSONObject? = null,
+        captureId: String? = null
     ): JSONObject {
         val body = JSONObject()
             .put("notificationKey", notificationKey)
@@ -68,7 +69,45 @@ object GatewayClient {
         if (!text.isNullOrBlank()) body.put("text", text)
         if (!conversationId.isNullOrBlank()) body.put("conversationId", conversationId)
         if (policyContext != null) body.put("policyContext", policyContext)
+        if (!captureId.isNullOrBlank()) body.put("captureId", captureId)
         return post(context, "/v1/adapters/android/notification", body)
+    }
+
+    fun captureNotification(
+        context: Context,
+        packageName: String,
+        senderName: String?,
+        text: String?,
+        conversationId: String?,
+        supportsReply: Boolean,
+        kind: String,
+        policyContext: JSONObject
+    ): String {
+        val body = JSONObject()
+            .put("packageName", packageName)
+            .put("deviceId", BuildConfig.DEVICE_ID)
+            .put("channel", channelForPackage(packageName))
+            .put("kind", kind)
+            .put("supportsReply", supportsReply)
+            .put("policyContext", policyContext)
+        if (!senderName.isNullOrBlank()) body.put("senderName", senderName)
+        if (!text.isNullOrBlank()) body.put("text", text)
+        if (!conversationId.isNullOrBlank()) body.put("conversationId", conversationId)
+        return post(context, "/v1/adapters/android/capture", body).getString("captureId")
+    }
+
+    fun recordCaptureOutcome(
+        context: Context,
+        captureId: String,
+        action: String,
+        status: String,
+        detail: String? = null,
+        eventId: String? = null
+    ) {
+        val body = JSONObject().put("action", action).put("status", status)
+        if (!detail.isNullOrBlank()) body.put("detail", detail)
+        if (!eventId.isNullOrBlank()) body.put("eventId", eventId)
+        post(context, "/v1/adapters/android/capture/${captureId}/outcome", body)
     }
 
     fun getNotificationAction(context: Context, eventId: String): JSONObject =

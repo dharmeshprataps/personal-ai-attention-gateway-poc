@@ -1,4 +1,4 @@
-# Android adapter — POC v1.0
+# Android adapter — POC v1.1
 
 This build is deliberately optimized for one-device dogfooding.
 
@@ -36,6 +36,10 @@ Use **Add person from contacts** in the app to build the priority list. Matching
 AI-approved notifications reuse the source app's inline Reply action when available. For saved contacts they also offer Call, and every sender alert offers Always allow and Mute policy shortcuts. Android may collapse extra actions depending on the phone's notification UI.
 
 Direct reply is capability-gated per notification. The adapter never advertises `AUTO_HANDLE` when the source notification has no free-form `RemoteInput`, and the gateway rejects an empty reply. Reply text remains transient in gateway memory and is not written to the subscription store.
+
+Turn off **Enable automatic replies** and save to guarantee that the adapter never offers or executes `AUTO_HANDLE`. Other routing features continue working.
+
+Every captured adapter notification is also posted to the gateway's capture endpoint before routing. This includes locally interrupted, deferred, muted, learned, and AI-decided notifications. The gateway stores a `CAPTURED` and `OUTCOME` trail in its configured Mac text log.
 
 The adapter ignores Android group-summary notifications, deduplicates identical notification content for 30 seconds, and polls each accepted event for a decision every five seconds. These limits prevent repeated WhatsApp notification updates from creating request storms.
 

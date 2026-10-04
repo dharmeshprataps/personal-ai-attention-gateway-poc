@@ -60,7 +60,7 @@ A transient event may contain:
 - `allowed_actions`
 - `deadline_at`
 
-Only operational metadata required to correlate and execute the event is retained in `PendingEvents`. Actor/preview/thread content is transient and not persisted there.
+Only operational metadata required to correlate and execute the event is retained in `PendingEvents`. Actor/preview/thread content is not persisted there. Separately, the user-enabled Android capture trail intentionally appends notification content and final outcomes to the local `NOTIFICATION_LOG_PATH` text file on the Mac.
 
 ## Action protocol
 

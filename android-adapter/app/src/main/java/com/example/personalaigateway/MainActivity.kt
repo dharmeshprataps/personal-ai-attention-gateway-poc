@@ -74,7 +74,10 @@ class MainActivity : Activity() {
             }
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        autoReply = CheckBox(this).apply { text = "Allow safe automatic replies"; isChecked = PocConfig.autoReplyEnabled(this@MainActivity) }
+        autoReply = CheckBox(this).apply {
+            text = "Enable automatic replies (turn this off to never send replies)"
+            isChecked = PocConfig.autoReplyEnabled(this@MainActivity)
+        }
         calendarAware = CheckBox(this).apply { text = "Use Meeting mode during busy calendar events"; isChecked = PocConfig.calendarAware(this@MainActivity) }
         quietEnabled = CheckBox(this).apply { text = "Use Sleeping mode during quiet hours"; isChecked = PocConfig.quietEnabled(this@MainActivity) }
         layout.addView(autoReply); layout.addView(calendarAware); layout.addView(quietEnabled)

@@ -72,13 +72,8 @@ class PersonalAINotificationListenerService : NotificationListenerService() {
         val logId = EventLogStore.captured(this, sbn.packageName, sender, text)
         executor.execute {
             var eventId: String? = null
+            var captureId: String? = null
             try {
-                val local = localDecision(appRule, groupRule, person?.rule, learnedAction, text, repeatCount)
-                if (local != null) {
-                    executeLocal(local.first, local.second, logId, sender, text, sbn.packageName, sourceIntent, replyAction, person)
-                    return@execute
-                }
-
                 val policyContext = JSONObject()
                     .put("attention_mode", effectiveMode.name)
                     .put("sender_rule", person?.rule?.name ?: RoutingRule.ASK_URGENCY.name)
@@ -88,9 +83,20 @@ class PersonalAINotificationListenerService : NotificationListenerService() {
                     .put("auto_reply_allowed", PocConfig.autoReplyEnabled(this) && replyAction != null && !isGroup)
                     .put("auto_reply_text", PocConfig.replyFor(this, effectiveMode))
                     .put("instruction", "Interrupt semantically urgent or important messages. Otherwise auto-handle with the supplied reply when allowed; otherwise defer. Never invent a different reply.")
+                val captureIdForEvent = GatewayClient.captureNotification(
+                    this, sbn.packageName, sender, text, conversationId, replyAction != null, kind, policyContext
+                )
+                captureId = captureIdForEvent
+                val local = localDecision(appRule, groupRule, person?.rule, learnedAction, text, repeatCount)
+                if (local != null) {
+                    val outcome = executeLocal(local.first, local.second, logId, sender, text, sbn.packageName, sourceIntent, replyAction, person)
+                    GatewayClient.recordCaptureOutcome(this, captureIdForEvent, outcome.first, "EXECUTED", outcome.second)
+                    return@execute
+                }
+
                 val submitted = GatewayClient.submitNotification(
                     this, sbn.key, sbn.packageName, sender, text, conversationId,
-                    replyAction != null, kind, policyContext
+                    replyAction != null, kind, policyContext, captureIdForEvent
                 )
                 eventId = submitted.getString("eventId")
                 EventLogStore.attachEventId(this, logId, eventId)
@@ -119,16 +125,22 @@ class PersonalAINotificationListenerService : NotificationListenerService() {
                     }
                     GatewayClient.acknowledgeExecution(this, eventId, "EXECUTED", nativeAction)
                     val note = actionObject.optString("note").takeIf { it.isNotBlank() }
-                    EventLogStore.completed(this, logId, chosen, "EXECUTED", listOfNotNull(nativeAction, note).joinToString(" • "))
+                    val outcomeDetail = listOfNotNull(nativeAction, note).joinToString(" • ")
+                    EventLogStore.completed(this, logId, chosen, "EXECUTED", outcomeDetail)
+                    GatewayClient.recordCaptureOutcome(this, captureIdForEvent, chosen, "EXECUTED", outcomeDetail, eventId)
                     return@execute
                 }
                 repost(sender, text, sbn.packageName, sourceIntent, replyAction, person, false)
                 GatewayClient.acknowledgeExecution(this, eventId, "SKIPPED", "NO_DECISION_BEFORE_EXPIRY")
                 EventLogStore.completed(this, logId, "FAIL_OPEN", "SKIPPED", "No decision before expiry")
+                GatewayClient.recordCaptureOutcome(this, captureIdForEvent, "FAIL_OPEN", "SKIPPED", "No decision before expiry", eventId)
             } catch (error: Exception) {
                 repost(sender, text, sbn.packageName, sourceIntent, replyAction, person, false)
                 if (eventId != null) try { GatewayClient.acknowledgeExecution(this, eventId, "FAILED", null, error.message) } catch (_: Exception) { }
                 EventLogStore.completed(this, logId, "FAIL_OPEN", "FAILED", error.message)
+                if (captureId != null) try {
+                    GatewayClient.recordCaptureOutcome(this, captureId, "FAIL_OPEN", "FAILED", error.message, eventId)
+                } catch (_: Exception) { }
             }
         }
     }
@@ -153,7 +165,7 @@ class PersonalAINotificationListenerService : NotificationListenerService() {
     private fun executeLocal(
         action: String, detail: String, logId: String, sender: String?, text: String?, sourcePackage: String,
         sourceIntent: PendingIntent?, replyAction: Notification.Action?, person: PersonPolicy?
-    ) {
+    ): Pair<String, String> {
         var actual = action
         var actualDetail = detail
         when (action) {
@@ -166,6 +178,7 @@ class PersonalAINotificationListenerService : NotificationListenerService() {
             }
         }
         EventLogStore.completed(this, logId, actual, "EXECUTED", actualDetail)
+        return actual to actualDetail
     }
 
     private fun shouldTrack(sbn: StatusBarNotification): Boolean {

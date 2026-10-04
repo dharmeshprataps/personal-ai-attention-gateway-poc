@@ -3,11 +3,13 @@ import { PendingEvents } from './pending.mjs';
 import { McpGateway } from './mcp.mjs';
 import { PollingDecider } from './ollama-decider.mjs';
 import { notificationAction } from './adapters.mjs';
+import { NotificationTextLog } from './notification-log.mjs';
 import { readJson, sendJson } from './utils.mjs';
 
 const pending = new PendingEvents();
 const mcp = new McpGateway({ pending });
 const localDecider = new PollingDecider({ pending });
+const notificationLog = new NotificationTextLog();
 const port = Number(process.env.PORT || 8787);
 const apiToken = process.env.API_TOKEN?.trim();
 const mcpPathSecret = process.env.MCP_PATH_SECRET?.trim();
@@ -95,7 +97,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         service: 'personal-ai-attention-gateway',
-        version: '1.0.0-poc',
+        version: '1.1.0-poc',
         mcpPathConfigured: Boolean(mcpPathSecret)
       });
     }
@@ -116,6 +118,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true,
         activeSubscriptions: mcp.subscriptions.active(owner).length,
+        notificationLogPath: notificationLog.path,
         note: 'POC status intentionally exposes operational metadata only.'
       });
     }
@@ -125,6 +128,21 @@ const server = http.createServer(async (req, res) => {
       if (!input.channel || !input.kind) return sendJson(res, 400, { error: 'channel and kind are required' });
       const out = await ingest(owner, input);
       return sendJson(res, 202, { eventId: out.rec.eventId, delivery: out.delivery, expiresAt: out.rec.expiresAt });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/v1/adapters/android/capture') {
+      const input = await readJson(req);
+      if (!input.packageName) return sendJson(res, 400, { error: 'packageName is required' });
+      const captureId = await notificationLog.capture(input);
+      return sendJson(res, 202, { ok: true, captureId });
+    }
+
+    if (req.method === 'POST' && /^\/v1\/adapters\/android\/capture\/[^/]+\/outcome$/.test(url.pathname)) {
+      const parts = url.pathname.split('/').filter(Boolean);
+      const captureId = decodeURIComponent(parts.at(-2));
+      const input = await readJson(req);
+      await notificationLog.outcome(captureId, input);
+      return sendJson(res, 202, { ok: true, captureId });
     }
 
     if (req.method === 'GET' && /^\/v1\/events\/[^/]+$/.test(url.pathname)) {
