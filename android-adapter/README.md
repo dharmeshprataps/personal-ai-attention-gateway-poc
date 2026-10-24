@@ -56,3 +56,7 @@ At the configured time, the app posts a daily on-device summary of interrupted, 
 For a clean POC, manually set tracked source apps to **Silent** in Android before enabling Gate mode. Otherwise the source app may buzz before the listener cancels its notification.
 
 The gateway URL and bearer token are entered in the app UI, so an ngrok URL can change without rebuilding the APK.
+
+## Instagram Queue sharing
+
+In the app's **Instagram Media Queue** section, paste the private queue page URL once. Then, in Instagram or any browser on Android, use **Share** on a public post or Reel and select **Add to Instagram Media Queue**. The app sends only that URL to the private queue; the Mac mini downloads it on its next scheduled queue run.

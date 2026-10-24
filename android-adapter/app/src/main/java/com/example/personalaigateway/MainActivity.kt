@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var peopleList: LinearLayout
     private lateinit var url: EditText
     private lateinit var token: EditText
+    private lateinit var instagramQueueUrl: EditText
     private lateinit var gate: CheckBox
     private lateinit var mode: Spinner
     private lateinit var autoReply: CheckBox
@@ -59,6 +60,23 @@ class MainActivity : Activity() {
         }
         gate = CheckBox(this).apply { text = "Enable AI gate mode"; isChecked = PocConfig.gateMode(this@MainActivity) }
         layout.addView(url); layout.addView(token); layout.addView(gate)
+
+        layout.addView(heading("Instagram Media Queue", 20f))
+        layout.addView(label("Paste your private Instagram Queue page URL once. Instagram links can then be sent here from Android's Share menu."))
+        instagramQueueUrl = EditText(this).apply {
+            hint = "https://dharmeshprataps.world/instagram/..."
+            setText(PocConfig.instagramQueueUrl(this@MainActivity))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        }
+        layout.addView(instagramQueueUrl)
+        layout.addView(Button(this).apply {
+            text = "Save Instagram Queue URL"
+            setOnClickListener {
+                val value = instagramQueueUrl.text.toString().trim()
+                if (!value.startsWith("https://")) Toast.makeText(this@MainActivity, "Enter the private https queue URL", Toast.LENGTH_SHORT).show()
+                else { PocConfig.saveInstagramQueueUrl(this@MainActivity, value); Toast.makeText(this@MainActivity, "Instagram Queue URL saved", Toast.LENGTH_SHORT).show() }
+            }
+        })
 
         layout.addView(heading("Current mode", 20f))
         mode = enumSpinner(AttentionMode.entries.map { it.label }, PocConfig.mode(this).ordinal)

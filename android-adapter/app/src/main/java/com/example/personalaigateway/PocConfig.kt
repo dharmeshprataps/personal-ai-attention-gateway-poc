@@ -13,6 +13,7 @@ object PocConfig {
     private const val PREFS = "personal_ai_poc"
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_TOKEN = "token"
+    private const val KEY_INSTAGRAM_QUEUE_URL = "instagram_queue_url"
     private const val KEY_GATE_MODE = "gate_mode"
     private const val KEY_PRIORITY_PEOPLE = "priority_people"
     private const val KEY_PERSON_POLICIES = "person_policies"
@@ -45,6 +46,9 @@ object PocConfig {
 
     fun baseUrl(context: Context) = prefs(context).getString(KEY_BASE_URL, "")?.trim()?.trimEnd('/') ?: ""
     fun token(context: Context) = prefs(context).getString(KEY_TOKEN, "")?.trim() ?: ""
+    fun instagramQueueUrl(context: Context) = prefs(context).getString(KEY_INSTAGRAM_QUEUE_URL, "")?.trim() ?: ""
+    fun saveInstagramQueueUrl(context: Context, value: String) = prefs(context).edit()
+        .putString(KEY_INSTAGRAM_QUEUE_URL, value.trim()).apply()
     fun gateMode(context: Context) = prefs(context).getBoolean(KEY_GATE_MODE, false)
     fun mode(context: Context) = AttentionMode.from(prefs(context).getString(KEY_MODE, AttentionMode.BUSY.name))
     fun autoReplyEnabled(context: Context) = prefs(context).getBoolean(KEY_AUTO_REPLY_ENABLED, true)
