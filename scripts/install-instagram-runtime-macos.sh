@@ -14,11 +14,12 @@ launchctl bootout "gui/$account_uid/$page_label" 2>/dev/null || true
 launchctl bootout "gui/$account_uid/$worker_label" 2>/dev/null || true
 
 mkdir -p "$runtime_root/scripts" "$runtime_root/logs" "$runtime_root/data" "$launch_dir"
-rm -rf "$runtime_root/src" "$runtime_root/.venv"
+rm -rf "$runtime_root/src" "$runtime_root/.venv" "$runtime_root/node_modules"
 cp -R "$source_root/src" "$runtime_root/src"
 cp -R "$source_root/.venv" "$runtime_root/.venv"
+cp -R "$source_root/node_modules" "$runtime_root/node_modules"
 cp "$source_root/package.json" "$source_root/.env" "$source_root/.env.instagram.local" "$runtime_root/"
-cp "$source_root/scripts/start-public-link-page.sh" "$source_root/scripts/run-instagram-worker.sh" "$source_root/scripts/download-instagram-videos.sh" "$source_root/scripts/download-instagram-images.py" "$source_root/scripts/extract-video-frames.sh" "$source_root/scripts/organize-instagram-media.sh" "$runtime_root/scripts/"
+cp "$source_root/scripts/start-public-link-page.sh" "$source_root/scripts/run-instagram-worker.sh" "$source_root/scripts/instagram-browser-session.mjs" "$source_root/scripts/download-instagram-videos.sh" "$source_root/scripts/download-instagram-images.py" "$source_root/scripts/extract-video-frames.sh" "$source_root/scripts/organize-instagram-media.sh" "$runtime_root/scripts/"
 chmod 700 "$runtime_root/scripts"/*.sh "$runtime_root/scripts"/*.py
 
 cat > "$launch_dir/$page_label.plist" <<EOF

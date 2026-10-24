@@ -65,9 +65,10 @@ while IFS= read -r url || [[ -n "$url" ]]; do
   fi
 
   # For an image post, save the publicly displayed image too. Instagram carousel
-  # slides are separately addressable when needed via download-instagram-images.py.
+  # slides are separately addressable when needed. The browser session retrieves
+  # the full rendered image instead of Instagram's public square preview.
   if [[ "$url" == *"/p/"* ]]; then
-    if ! python3 "$script_dir/download-instagram-images.py" --output-dir "$download_root/instagram-images/queued-posts" "$url" >> "$log_dir/instagram-worker.log" 2>&1; then
+    if ! node "$script_dir/instagram-browser-session.mjs" --url "$url" --output-dir "$download_root/instagram-images/queued-posts" >> "$log_dir/instagram-worker.log" 2>&1; then
       success=false
     fi
   fi
