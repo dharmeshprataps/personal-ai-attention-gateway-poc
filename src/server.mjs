@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { appendFile, mkdir } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile, rename, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { PendingEvents } from './pending.mjs';
 import { McpGateway } from './mcp.mjs';
@@ -40,6 +40,55 @@ function isInstagramMediaUrl(value) {
 function linkSubmitPage(action, message = '') {
   const notice = message ? `<p class="notice">${message}</p>` : '';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram media queue</title><style>body{margin:0;background:#111827;color:#f9fafb;font:16px system-ui,sans-serif}.wrap{max-width:640px;margin:10vh auto;padding:32px}h1{font-size:28px}p{color:#cbd5e1;line-height:1.5}textarea{box-sizing:border-box;width:100%;min-height:180px;padding:14px;border:1px solid #475569;border-radius:10px;background:#0f172a;color:#fff;font:14px ui-monospace,monospace}button{margin-top:14px;padding:12px 18px;border:0;border-radius:9px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer}.notice{padding:12px;border-radius:8px;background:#14532d;color:#dcfce7}</style><main class="wrap"><h1>Instagram media queue</h1><p>Paste one public Reel or post link per line. Your Mac downloads the media and extracts video frames automatically.</p>${notice}<form method="post" action="${action}"><textarea name="links" required placeholder="https://www.instagram.com/reel/…"></textarea><br><button type="submit">Add to queue</button></form></main></html>`;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+function safePathPart(value) {
+  return /^[A-Za-z0-9_-]+(?:\.jpe?g)?$/i.test(value) ? value : null;
+}
+
+async function frameGroups() {
+  const reelsRoot = path.join(path.dirname(instagramQueuePath), '..', 'downloads', 'organized', 'reels');
+  try {
+    const entries = await readdir(reelsRoot, { withFileTypes: true });
+    const groups = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
+      const framesDir = path.join(reelsRoot, entry.name, 'frames');
+      try {
+        const frames = (await readdir(framesDir, { withFileTypes: true }))
+          .filter((file) => file.isFile() && /\.jpe?g$/i.test(file.name))
+          .map((file) => file.name)
+          .sort();
+        return { reel: entry.name, frames };
+      } catch {
+        return { reel: entry.name, frames: [] };
+      }
+    }));
+    return groups.filter((group) => group.frames.length).sort((a, b) => a.reel.localeCompare(b.reel));
+  } catch {
+    return [];
+  }
+}
+
+function frameReviewPage(basePath, groups, message = '') {
+  const notice = message ? `<p class="notice">${escapeHtml(message)}</p>` : '';
+  const reels = groups.length ? groups.map(({ reel, frames }) => `<section class="reel"><div class="reel-heading"><h2>${escapeHtml(reel)}</h2><label><input class="reel-toggle" type="checkbox"> Select all</label></div><div class="grid">${frames.map((frame) => `<label class="frame"><img loading="lazy" src="${basePath}/media/${encodeURIComponent(reel)}/${encodeURIComponent(frame)}" alt="${escapeHtml(frame)}"><span><input type="checkbox" name="files" value="${escapeHtml(reel)}/${escapeHtml(frame)}"> ${escapeHtml(frame)}</span></label>`).join('')}</div></section>`).join('') : '<p class="empty">No unreviewed frames are waiting. New Reel downloads will appear here automatically.</p>';
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Frame review</title><style>body{margin:0;background:#0f172a;color:#e2e8f0;font:15px system-ui,sans-serif}.wrap{max-width:1300px;margin:auto;padding:28px}h1{margin:0;font-size:30px}p{color:#94a3b8}.tools{position:sticky;top:0;z-index:2;display:flex;gap:10px;align-items:center;padding:15px 0;background:#0f172a;border-bottom:1px solid #334155}.tools button{padding:10px 14px;border:0;border-radius:8px;font-weight:700;cursor:pointer}.approve{background:#22c55e;color:#052e16}.remove{background:#ef4444;color:#fff}.reel{margin:34px 0}.reel-heading{display:flex;justify-content:space-between;align-items:center;gap:15px}.reel h2{font-size:18px;color:#f8fafc}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}.frame{display:block;overflow:hidden;border:1px solid #334155;border-radius:10px;background:#111c31}.frame:has(input:checked){outline:3px solid #38bdf8}.frame img{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#1e293b}.frame span{display:block;padding:8px;font:12px ui-monospace,monospace;word-break:break-all}.notice{padding:12px;background:#14532d;color:#dcfce7;border-radius:8px}.empty{padding:34px;border:1px dashed #475569;border-radius:10px}</style><main class="wrap"><h1>Review extracted frames</h1><p>Select frames, then approve them to keep them in a separate approved folder, or permanently remove the ones you do not need.</p>${notice}<form method="post" action="${basePath}"><div class="tools"><strong id="count">0 selected</strong><button class="approve" name="action" value="approve" type="submit">Approve selected</button><button class="remove" name="action" value="remove" type="submit" onclick="return confirm('Permanently remove the selected frames?')">Remove selected</button></div>${reels}</form></main><script>const boxes=[...document.querySelectorAll('input[name=files]')],count=document.querySelector('#count');function update(){count.textContent=boxes.filter(x=>x.checked).length+' selected'}boxes.forEach(x=>x.addEventListener('change',update));document.querySelectorAll('.reel-toggle').forEach(toggle=>toggle.addEventListener('change',()=>{toggle.closest('.reel').querySelectorAll('input[name=files]').forEach(box=>box.checked=toggle.checked);update()}));</script></html>`;
+}
+
+function framesRoot() {
+  return path.join(path.dirname(instagramQueuePath), '..', 'downloads', 'organized', 'reels');
+}
+
+async function selectedFrames(form) {
+  return form.getAll('files').map(String).map((value) => value.split('/')).filter(([reel, frame]) => safePathPart(reel) && safePathPart(frame));
+}
+
+function sendFrame(res, contentType, data) {
+  res.writeHead(200, { 'content-type': contentType, 'cache-control': 'private, max-age=300', 'x-robots-tag': 'noindex, nofollow' });
+  res.end(data);
 }
 
 async function readForm(req) {
@@ -145,6 +194,47 @@ const server = http.createServer(async (req, res) => {
       await mkdir(path.dirname(instagramQueuePath), { recursive: true });
       await appendFile(instagramQueuePath, `${links.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
       return sendHtml(res, 200, linkSubmitPage(submitPath, `${links.length} link${links.length === 1 ? '' : 's'} added to the queue.`));
+    }
+    const reviewPath = submitPath ? `${submitPath}/frames` : '';
+    if (reviewPath && url.pathname === reviewPath && req.method === 'GET') {
+      return sendHtml(res, 200, frameReviewPage(reviewPath, await frameGroups()));
+    }
+    if (reviewPath && url.pathname === reviewPath && req.method === 'POST') {
+      const form = await readForm(req);
+      const action = String(form.get('action') || '');
+      const frames = await selectedFrames(form);
+      if (!frames.length || !['approve', 'remove'].includes(action)) {
+        return sendHtml(res, 400, frameReviewPage(reviewPath, await frameGroups(), 'Select at least one frame and choose an action.'));
+      }
+      let changed = 0;
+      for (const [reel, frame] of frames) {
+        const source = path.join(framesRoot(), reel, 'frames', frame);
+        try {
+          await stat(source);
+          if (action === 'approve') {
+            const approvedDir = path.join(framesRoot(), reel, 'approved-frames');
+            await mkdir(approvedDir, { recursive: true });
+            await rename(source, path.join(approvedDir, frame));
+          } else {
+            await unlink(source);
+          }
+          changed += 1;
+        } catch {
+          // A stale browser page or a duplicate selection is safe to ignore.
+        }
+      }
+      const verb = action === 'approve' ? 'approved and moved to approved-frames' : 'removed';
+      return sendHtml(res, 200, frameReviewPage(reviewPath, await frameGroups(), `${changed} frame${changed === 1 ? '' : 's'} ${verb}.`));
+    }
+    if (reviewPath && req.method === 'GET' && url.pathname.startsWith(`${reviewPath}/media/`)) {
+      const parts = url.pathname.slice(`${reviewPath}/media/`.length).split('/').map(decodeURIComponent);
+      if (parts.length !== 2 || !safePathPart(parts[0]) || !safePathPart(parts[1])) return sendJson(res, 404, { error: 'Not found' });
+      try {
+        const file = await readFile(path.join(framesRoot(), parts[0], 'frames', parts[1]));
+        return sendFrame(res, 'image/jpeg', file);
+      } catch {
+        return sendJson(res, 404, { error: 'Frame not found' });
+      }
     }
 
     if (req.method === 'GET' && url.pathname === '/health') {
