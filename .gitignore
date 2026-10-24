@@ -3,6 +3,8 @@
 .env.*.local
 data/
 *.log
+downloads/
+scripts/__pycache__/
 
 # Node
 node_modules/

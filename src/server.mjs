@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { appendFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import { PendingEvents } from './pending.mjs';
 import { McpGateway } from './mcp.mjs';
 import { PollingDecider } from './ollama-decider.mjs';
@@ -13,6 +15,41 @@ const notificationLog = new NotificationTextLog();
 const port = Number(process.env.PORT || 8787);
 const apiToken = process.env.API_TOKEN?.trim();
 const mcpPathSecret = process.env.MCP_PATH_SECRET?.trim();
+const instagramSubmitSecret = process.env.INSTAGRAM_SUBMIT_SECRET?.trim();
+const instagramQueuePath = process.env.INSTAGRAM_QUEUE_PATH || 'data/instagram-link-inbox.txt';
+
+function sendHtml(res, status, body) {
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-robots-tag': 'noindex, nofollow'
+  });
+  res.end(body);
+}
+
+function isInstagramMediaUrl(value) {
+  try {
+    const url = new URL(value);
+    return (url.hostname === 'instagram.com' || url.hostname === 'www.instagram.com')
+      && /^\/(?:p|reel)\/[A-Za-z0-9_-]+/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function linkSubmitPage(action, message = '') {
+  const notice = message ? `<p class="notice">${message}</p>` : '';
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram media queue</title><style>body{margin:0;background:#111827;color:#f9fafb;font:16px system-ui,sans-serif}.wrap{max-width:640px;margin:10vh auto;padding:32px}h1{font-size:28px}p{color:#cbd5e1;line-height:1.5}textarea{box-sizing:border-box;width:100%;min-height:180px;padding:14px;border:1px solid #475569;border-radius:10px;background:#0f172a;color:#fff;font:14px ui-monospace,monospace}button{margin-top:14px;padding:12px 18px;border:0;border-radius:9px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer}.notice{padding:12px;border-radius:8px;background:#14532d;color:#dcfce7}</style><main class="wrap"><h1>Instagram media queue</h1><p>Paste one public Reel or post link per line. Your Mac downloads the media and extracts video frames automatically.</p>${notice}<form method="post" action="${action}"><textarea name="links" required placeholder="https://www.instagram.com/reel/…"></textarea><br><button type="submit">Add to queue</button></form></main></html>`;
+}
+
+async function readForm(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 20_000) throw new Error('Form is too large');
+  }
+  return new URLSearchParams(raw);
+}
 
 function boundedPolicyContext(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
@@ -93,6 +130,23 @@ function eventIdFromPath(pathname, suffix = '') {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    const submitPath = instagramSubmitSecret ? `/instagram/${encodeURIComponent(instagramSubmitSecret)}` : '';
+    if (req.method === 'GET' && url.pathname === '/') {
+      return sendHtml(res, 200, '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dharmesh Pratap</title><style>body{margin:0;display:grid;min-height:100vh;place-items:center;background:#111827;color:#f8fafc;font:16px system-ui,sans-serif}main{max-width:560px;padding:36px;text-align:center}h1{font-size:42px;margin:0 0 12px}p{color:#cbd5e1;line-height:1.6}</style><main><h1>Dharmesh Pratap</h1><p>This private media-processing service is online.</p></main></html>');
+    }
+    if (submitPath && url.pathname === submitPath && req.method === 'GET') {
+      return sendHtml(res, 200, linkSubmitPage(submitPath));
+    }
+    if (submitPath && url.pathname === submitPath && req.method === 'POST') {
+      const form = await readForm(req);
+      const links = String(form.get('links') || '').split(/\s+/).filter(isInstagramMediaUrl);
+      if (!links.length) return sendHtml(res, 400, linkSubmitPage(submitPath, 'Add at least one valid public Instagram Reel or post URL.'));
+      await mkdir(path.dirname(instagramQueuePath), { recursive: true });
+      await appendFile(instagramQueuePath, `${links.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 });
+      return sendHtml(res, 200, linkSubmitPage(submitPath, `${links.length} link${links.length === 1 ? '' : 's'} added to the queue.`));
+    }
+
     if (req.method === 'GET' && url.pathname === '/health') {
       return sendJson(res, 200, {
         ok: true,
