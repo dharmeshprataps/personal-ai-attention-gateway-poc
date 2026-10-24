@@ -50,7 +50,7 @@ try {
     await page.waitForTimeout(2_000);
     const image = await page.locator('img').evaluateAll((images) => images
       .map((element) => ({ src: element.currentSrc || element.src, width: element.naturalWidth, height: element.naturalHeight, alt: element.alt || '' }))
-      .filter((item) => item.alt.startsWith('Photo by ') && item.width > 500 && item.height > 500)
+      .filter((item) => item.width > 500 && item.height > 500)
       .sort((left, right) => (right.width * right.height) - (left.width * left.height))[0]);
     if (!image?.src) throw new Error('No full-size post image was rendered. Confirm the dedicated Instagram session is signed in.');
 
