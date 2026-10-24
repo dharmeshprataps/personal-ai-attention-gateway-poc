@@ -42,7 +42,7 @@ cat > "$launch_dir/$worker_label.plist" <<EOF
   <key>Label</key><string>$worker_label</string>
   <key>ProgramArguments</key><array><string>$runtime_root/scripts/run-instagram-worker.sh</string></array>
   <key>WorkingDirectory</key><string>$runtime_root</string>
-  <key>StartInterval</key><integer>60</integer><key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>300</integer><key>RunAtLoad</key><true/>
   <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string><key>INSTAGRAM_RUNTIME_DIR</key><string>$runtime_root</string></dict>
   <key>StandardOutPath</key><string>$runtime_root/logs/instagram-launchd.log</string>
   <key>StandardErrorPath</key><string>$runtime_root/logs/instagram-launchd.log</string>
