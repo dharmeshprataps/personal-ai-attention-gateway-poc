@@ -49,6 +49,10 @@ while IFS= read -r url || [[ -n "$url" ]]; do
     success=false
   fi
 
+  if ! "$script_dir/organize-instagram-media.sh" "$download_root" "$download_root" >> "$log_dir/instagram-worker.log" 2>&1; then
+    success=false
+  fi
+
   if "$success"; then
     printf '%s\n' "$url" >> "$processed_file"
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Completed $url" | tee -a "$log_dir/instagram-worker.log"
