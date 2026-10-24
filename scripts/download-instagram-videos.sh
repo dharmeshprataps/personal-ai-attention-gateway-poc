@@ -67,6 +67,9 @@ mkdir -p "$output_dir"
 yt_dlp_args=(
   --continue
   --ignore-errors
+  --socket-timeout 20
+  --retries 2
+  --extractor-retries 2
   --windows-filenames
   --paths "$output_dir"
   --output '%(uploader|unknown)s/%(upload_date>%Y-%m-%d)s_%(id)s_%(title).160B.%(ext)s'

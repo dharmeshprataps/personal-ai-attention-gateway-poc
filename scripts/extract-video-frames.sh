@@ -65,7 +65,7 @@ find "$input_dir" -type f -name '*.mp4' -print0 |
     relative_path="${video#"$input_dir"/}"
     frame_dir="$output_dir/${relative_path%.mp4}"
 
-    if [[ -d "$frame_dir" ]] && find "$frame_dir" -type f -name 'frame_*.jpg' -print -quit | rg -q .; then
+    if [[ -d "$frame_dir" ]] && find "$frame_dir" -type f -name 'frame_*.jpg' -print -quit | grep -q .; then
       echo "Skipping existing frames: $frame_dir"
       continue
     fi

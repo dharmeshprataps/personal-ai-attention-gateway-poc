@@ -24,14 +24,17 @@ trap 'rmdir "$lock_dir"' EXIT
 
 while IFS= read -r url || [[ -n "$url" ]]; do
   [[ -z "$url" || "$url" == \#* ]] && continue
-  if rg -Fqx -- "$url" "$processed_file"; then
+  if grep -Fqx -- "$url" "$processed_file"; then
     continue
   fi
 
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] Processing $url" | tee -a "$log_dir/instagram-worker.log"
   success=true
 
-  if [[ "$url" == *"/reel/"* || "$url" == *"/p/"* ]]; then
+  # Reels are video-first. Standard post URLs can represent image posts or
+  # carousels, so send them straight to the image downloader rather than
+  # blocking the queue on an unnecessary video probe.
+  if [[ "$url" == *"/reel/"* ]]; then
     if ! INSTAGRAM_DOWNLOAD_DIR="$download_root/instagram" "$script_dir/download-instagram-videos.sh" "$url" >> "$log_dir/instagram-worker.log" 2>&1; then
       success=false
     fi
