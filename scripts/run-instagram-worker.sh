@@ -9,6 +9,7 @@ runtime_root="${INSTAGRAM_RUNTIME_DIR:-$project_root}"
 data_dir="$runtime_root/data"
 queue_file="$data_dir/instagram-link-inbox.txt"
 processed_file="$data_dir/instagram-link-processed.txt"
+offset_file="$data_dir/instagram-queue-offset"
 lock_dir="$data_dir/.instagram-worker.lock"
 log_dir="$runtime_root/logs"
 download_root="$runtime_root/downloads"
@@ -20,7 +21,30 @@ if ! mkdir "$lock_dir" 2>/dev/null; then
   echo "Instagram worker is already running."
   exit 0
 fi
-trap 'rmdir "$lock_dir"' EXIT
+batch_file="$data_dir/.instagram-queue-batch-$$"
+trap 'rm -f "$batch_file"; rmdir "$lock_dir"' EXIT
+
+# The inbox is append-only. Establish a baseline the first time this version
+# runs, then consume only the bytes appended after that point. This prevents a
+# historic queue from being downloaded again after a restart or a failed URL.
+queue_size="$(wc -c < "$queue_file" | tr -d ' ')"
+if [[ ! -f "$offset_file" ]]; then
+  printf '%s\n' "$queue_size" > "$offset_file"
+  echo "Initialized queue baseline at $queue_size bytes; existing links will not be reprocessed."
+  exit 0
+fi
+
+offset="$(tr -dc '0-9' < "$offset_file")"
+offset="${offset:-0}"
+if (( queue_size < offset )); then
+  offset=0
+fi
+if (( queue_size == offset )); then
+  exit 0
+fi
+
+tail -c +$((offset + 1)) "$queue_file" > "$batch_file"
+printf '%s\n' "$queue_size" > "$offset_file"
 
 while IFS= read -r url || [[ -n "$url" ]]; do
   [[ -z "$url" || "$url" == \#* ]] && continue
@@ -60,6 +84,6 @@ while IFS= read -r url || [[ -n "$url" ]]; do
     printf '%s\n' "$url" >> "$processed_file"
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] Completed $url" | tee -a "$log_dir/instagram-worker.log"
   else
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Will retry $url on the next run" | tee -a "$log_dir/instagram-worker.log"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Failed $url; it will not retry automatically. Add it again if you want another attempt." | tee -a "$log_dir/instagram-worker.log"
   fi
-done < "$queue_file"
+done < "$batch_file"

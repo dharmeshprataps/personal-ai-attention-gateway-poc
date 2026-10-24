@@ -11,14 +11,31 @@ import argparse
 import html
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Safari/537.36"
-IMAGE_URL = re.compile(r"https://scontent\.cdninstagram\.com/[^\"'<>\\\s]+")
+IMAGE_URL = re.compile(r"https://[^\"'<>\\\s]+(?:cdninstagram\.com|fbcdn\.net)/[^\"'<>\\\s]+")
 SHORTCODE = re.compile(r"/(?:p|reel)/([A-Za-z0-9_-]+)")
+
+
+class OpenGraphImageParser(HTMLParser):
+    """Read the primary, uncropped post image advertised by Instagram."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.images: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() != "meta":
+            return
+        values = {key.lower(): value for key, value in attrs if value}
+        if values.get("property") == "og:image" or values.get("name") == "og:image":
+            if values.get("content"):
+                self.images.append(values["content"])
 
 
 def fetch(url: str) -> tuple[bytes, str]:
@@ -31,6 +48,10 @@ def image_url(post_url: str) -> str:
     page, _ = fetch(post_url)
     source = html.unescape(page.decode("utf-8", errors="replace"))
     source = source.replace(r"\/", "/").replace(r"\u0026", "&")
+    parser = OpenGraphImageParser()
+    parser.feed(source)
+    if parser.images:
+        return html.unescape(parser.images[0])
     match = IMAGE_URL.search(source)
     if not match:
         raise RuntimeError("No public image URL was found")
