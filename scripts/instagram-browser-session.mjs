@@ -46,22 +46,48 @@ try {
     });
     console.log('Instagram browser session saved.');
   } else {
-    await page.goto(postUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    const canonicalUrl = new URL(postUrl);
+    canonicalUrl.search = '';
+    await page.goto(canonicalUrl.toString(), { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await page.waitForTimeout(2_000);
-    const image = await page.locator('img').evaluateAll((images) => images
-      .map((element) => ({ src: element.currentSrc || element.src, width: element.naturalWidth, height: element.naturalHeight, alt: element.alt || '' }))
-      .filter((item) => item.width > 500 && item.height > 500)
-      .sort((left, right) => (right.width * right.height) - (left.width * left.height))[0]);
-    if (!image?.src) throw new Error('No full-size post image was rendered. Confirm the dedicated Instagram session is signed in.');
-
-    const response = await context.request.get(image.src, { headers: { Referer: postUrl } });
-    if (!response.ok()) throw new Error(`Instagram image request failed (${response.status()}).`);
-    const bytes = await response.body();
+    const slideImage = async () => page.locator('img').evaluateAll((images) => images
+      .map((element) => {
+        const bounds = element.getBoundingClientRect();
+        const visibleWidth = Math.max(0, Math.min(bounds.right, innerWidth) - Math.max(bounds.left, 0));
+        const visibleHeight = Math.max(0, Math.min(bounds.bottom, innerHeight) - Math.max(bounds.top, 0));
+        return { src: element.currentSrc || element.src, width: element.naturalWidth, height: element.naturalHeight, visibleArea: visibleWidth * visibleHeight };
+      })
+      .filter((item) => item.width > 500 && item.height > 500 && item.visibleArea > 10_000)
+      .sort((left, right) => right.visibleArea - left.visibleArea)[0]);
     const shortcode = new URL(postUrl).pathname.split('/').filter(Boolean).at(-1) || 'instagram-image';
     await mkdir(outputDir, { recursive: true });
-    const destination = path.join(outputDir, `${shortcode}.jpg`);
-    await writeFile(destination, bytes);
-    console.log(`${destination} (${image.width}x${image.height})`);
+    const seen = new Set();
+    let saved = 0;
+    for (let attempt = 1; attempt <= 20; attempt += 1) {
+      const image = await slideImage();
+      if (!image?.src) throw new Error('No full-size post image was rendered. Confirm the dedicated Instagram session is signed in.');
+      if (!seen.has(image.src)) {
+        const response = await context.request.get(image.src, { headers: { Referer: canonicalUrl.toString() } });
+        if (!response.ok()) throw new Error(`Instagram image request failed (${response.status()}).`);
+        const destination = path.join(outputDir, `${shortcode}_${String(saved + 1).padStart(2, '0')}.jpg`);
+        await writeFile(destination, await response.body());
+        seen.add(image.src);
+        saved += 1;
+        console.log(`${destination} (${image.width}x${image.height})`);
+      }
+      const next = page.getByRole('button', { name: /^Next$/i });
+      if (!await next.count() || !await next.last().isVisible()) break;
+      const previousSrc = image.src;
+      await next.last().click();
+      await page.waitForFunction((previous) => [...document.images].map((item) => {
+        const bounds = item.getBoundingClientRect();
+        const visibleWidth = Math.max(0, Math.min(bounds.right, innerWidth) - Math.max(bounds.left, 0));
+        const visibleHeight = Math.max(0, Math.min(bounds.bottom, innerHeight) - Math.max(bounds.top, 0));
+        return { src: item.currentSrc || item.src, width: item.naturalWidth, height: item.naturalHeight, visibleArea: visibleWidth * visibleHeight };
+      }).filter((item) => item.width > 500 && item.height > 500 && item.visibleArea > 10_000).sort((left, right) => right.visibleArea - left.visibleArea)[0]?.src !== previous, previousSrc, { timeout: 8_000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    }
+    if (!saved) throw new Error('No images were saved from this post.');
   }
 } finally {
   await context.close();
