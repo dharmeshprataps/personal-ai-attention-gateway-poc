@@ -231,3 +231,12 @@ phone → gateway → ChatGPT event → ChatGPT action → gateway → phone
 ```
 
 and an `INTERRUPT` event produces a real buzz/notification while `DEFER` does not.
+# Instagram media queue
+
+Run the entire local workflow once with:
+
+```bash
+./scripts/process-instagram-media.sh 'https://www.instagram.com/p/POST_ID/'
+```
+
+It adds supplied links to the local queue, downloads full-size signed-in Instagram post/carousel images or Reel video, extracts Reel frames, and organizes output. With no arguments it scans only links added since the previous queue cursor. The macOS service runs this same command every five minutes. It makes no ChatGPT or other AI calls.
